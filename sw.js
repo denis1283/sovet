@@ -1,5 +1,5 @@
 /* Страница и шрифты лежат в телефоне. Есть сеть: берём свежую страницу, нет сети: сохранённую. */
-const V='sovet-683cf8395d',FILES=["./", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const V='sovet-4bdaceabc4',FILES=["./", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>/^(sovet|proverka)-/.test(x)&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
