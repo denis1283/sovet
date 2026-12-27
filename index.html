@@ -478,7 +478,7 @@ async function start(){
   stopMic();const my=ctl=new AbortController();ask.stage='think';ask.qs=[];ask.as=[];ask.out='';drawOut();
   const sample=await getSample();if(my.signal.aborted)return;if(!sample)return NOLOGIN();
   ask.err='';drawOut();let r;
-  try{r=await sample.json(firstPrompt(),{signal:my.signal,modelTier:'default',cache:false})}catch(e){if(my.signal.aborted)return;if(ai.errors[e?.code])return fail(e);r=null}
+  try{r=await sample.json(firstPrompt(),{signal:my.signal,modelTier:'default',cache:false})}catch(e){if(my.signal.aborted)return;if(ai.errors[e?.code]&&!e.soft)return fail(e);r=null}
   if(my.signal.aborted)return;
   if(r?.danger===true){ask.out='@@stop';ask.ids=[];ask.stage='done';ask.err='';drawOut();return}
   const got=(Array.isArray(r?.thinkers)?r.thinkers:[]).filter((x,i,a)=>typeof x==='string'&&Object.hasOwn(P,x)&&a.indexOf(x)===i).slice(0,MAX);
@@ -555,9 +555,9 @@ $('askout').addEventListener('input',e=>{if(e.target.dataset.a)ask.as[e.target.d
 const URL_='https://generativelanguage.googleapis.com/v1beta/models';
 /* сначала лучшие; у каждой модели свой дневной лимит, поэтому при исчерпанном берём следующую */
 const BEST=['gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
-const FAST=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.6-flash','gemini-3.8-flash','gemini-4-hydrogen'];
+const FAST=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.6-flash']; /* дневной лимит лучших моделей бережём для ответов */
 const label=m=>m.replace('gemini-','Gemini ').replace(/-/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase());
-const key=()=>store.get('gm.key','');
+const VER='683cf8',key=()=>store.get('gm.key','');
 const err=(code,more)=>Object.assign(new Error(code),{code},more);
 /* дневной лимит обновляется в полночь по тихоокеанскому времени */
 function reset(){const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'numeric',minute:'numeric',second:'numeric'}).formatToParts(new Date()).map(x=>[x.type,+x.value]));
@@ -573,40 +573,61 @@ function explain(status,body){const e=body?.error||{},ds=e.details||[],why=ds.fi
   if(status===404)return err('gone');
   if(status>=500)return err('busy');
   return err('bad')}
-async function call(path,init){try{return await fetch(URL_+path,{...init,headers:{'x-goog-api-key':key(),...(init?.body?{'content-type':'application/json'}:{})},referrerPolicy:'strict-origin-when-cross-origin'})}catch(e){if(init?.signal?.aborted)throw e;throw err('offline')}}
+/* журнал последнего запроса для экрана ошибки; ключ в него не попадает */
+let log=[],step='',hid=0;const secs=t=>Math.round((Date.now()-t)/1000);
+const clean=t=>String(t??'').split(key()||'\u0000').join('•').replace(/\s+/g,' ').slice(0,170);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hid++});
+const pause=(ms,signal)=>new Promise((ok,no)=>{const t=setTimeout(ok,ms);signal?.addEventListener('abort',()=>{clearTimeout(t);no(err('stop'))},{once:true})});
+const visible=signal=>document.hidden?new Promise((ok,no)=>{const f=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',f);ok()}};document.addEventListener('visibilitychange',f);signal?.addEventListener('abort',()=>no(err('stop')),{once:true})}):Promise.resolve();
+/* Safari сам рвёт запрос, если минуту не приходит ни байта. Поэтому просим присылать ход мысли по мере работы, а молчание дольше QUIET секунд прерываем и берём другую модель */
+const QUIET=45,TOTAL=170;
 async function one(model,prompt,{signal,json,onText}){
-  const c=new AbortController(),stop=()=>c.abort();signal?.addEventListener('abort',stop);let quiet;const alive=()=>{clearTimeout(quiet);quiet=setTimeout(stop,120000)};alive();
-  let text='',end='';
-  try{const r=await call(`/${model}:streamGenerateContent?alt=sse`,{method:'POST',signal:c.signal,body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{thinkingConfig:{thinkingLevel:json?'low':'medium'},...(json?{responseMimeType:'application/json'}:{})}})});
-    if(!r.ok)throw explain(r.status,await r.json().catch(()=>null));
+  const c=new AbortController(),stop=()=>c.abort(),t0=Date.now(),h0=hid;signal?.addEventListener('abort',stop);let quiet;const alive=()=>{clearTimeout(quiet);quiet=setTimeout(stop,QUIET*1000)};alive();
+  let text='',end='',http=0,bytes=0,where='запрос';
+  const cfg={thinkingConfig:{thinkingLevel:json&&/lite|3\.6/.test(model)?'minimal':'low',...(json?{}:{includeThoughts:true})},...(json?{responseMimeType:'application/json'}:{})};
+  try{const r=await fetch(`${URL_}/${model}:streamGenerateContent?alt=sse`,{method:'POST',signal:c.signal,headers:{'x-goog-api-key':key(),'content-type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:cfg})});
+    http=r.status;where='ответ';alive();
+    if(!r.ok){const b=await r.json().catch(()=>null);throw Object.assign(explain(r.status,b),{note:b?.error?.message})}
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
-    for(;;){const{done,value}=await rd.read();alive();buf+=done?dec.decode()+'\n':dec.decode(value,{stream:true});
+    for(;;){const{done,value}=await rd.read();alive();bytes+=value?.length||0;buf+=done?dec.decode()+'\n':dec.decode(value,{stream:true});
       let i;while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!l.startsWith('data:'))continue;
         let d;try{d=JSON.parse(l.slice(5))}catch{continue}
-        if(d.error)throw explain(d.error.code||500,d);
-        if(d.promptFeedback?.blockReason)end='BLOCKED';
+        if(d.error)throw Object.assign(explain(d.error.code||500,d),{note:d.error.message});
+        if(d.promptFeedback?.blockReason)end=d.promptFeedback.blockReason;
         const k=d.candidates?.[0];if(!k)continue;if(k.finishReason)end=k.finishReason;
-        const t=(k.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');if(t){text+=t;onText?.({text})}}
+        const t=(k.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');if(t){text+=t;where='текст';onText?.({text})}}
       if(done)break}
-    if(!text)throw err(end&&end!=='STOP'&&end!=='MAX_TOKENS'?'blocked':'busy');
+    if(!text)throw Object.assign(err(end&&!['STOP','MAX_TOKENS'].includes(end)?'blocked':'busy'),{note:'пустой ответ, '+(end||'без причины')});
     return{text,model,truncated:end!=='STOP'}}
-  catch(e){if(signal?.aborted)throw e;const x=e?.code&&typeof e.code==='string'?e:err(c.signal.aborted?'busy':'offline');x.partial=!!text;throw x}
+  catch(e){if(signal?.aborted)throw e;
+    const own=typeof e?.code==='string',x=own?e:err(c.signal.aborted?'slow':navigator.onLine===false?'offline':where==='запрос'||e?.name!=='TypeError'||/load failed|network|connection|fetch/i.test(e?.message||'')?'cut':'bug');
+    x.partial=!!text;
+    log.push(clean(`${step}, ${model}, ${secs(t0)} с, ${where}${http?' HTTP '+http:''}, ${bytes} байт, ${x.code}${own?x.note?': '+x.note:'':': '+(c.signal.aborted?`молчание ${QUIET} с`:(e?.name||'')+' '+(e?.message||''))}${hid>h0?', приложение сворачивали':''}`));throw x}
   finally{clearTimeout(quiet);signal?.removeEventListener('abort',stop)}}
 async function run(list,prompt,o){
-  const have=store.get('gm.have',[]),ok=list.filter(m=>have.includes(m)),o0=off(),chain=(ok.length?ok:list);let last=null,refused=0,tried=0;
+  const have=store.get('gm.have',[]),ok=list.filter(m=>have.includes(m)),o0=off(),chain=(ok.length?ok:list),t0=Date.now();let last=null,refused=0,tried=0;
+  const tick=(m,t)=>{const w=document.querySelector('#askout .wait');if(w)w.textContent=(o.json?`Читаю рассказ, ${secs(t)} с`:`${label(m)} думает, ${secs(t)} с. Обычно хватает минуты.`)};
   for(const m of chain){if(o0[m]){last??=err(o0[m].why);continue}
-    tried++;try{return await one(m,prompt,o)}
-    catch(e){if(o.signal?.aborted||e.partial||['key','place','offline','blocked'].includes(e.code))throw e;
-      if(e.code==='day')skip(m,reset(),'day');else if(e.code==='minute')skip(m,Date.now()+e.wait*1000,'minute');else if(e.code==='gone')skip(m,Date.now()+864e5,'busy');
-      if(e.code==='denied')refused++;last=e}}
+    for(let n=0;n<2;n++){
+      if(tried&&secs(t0)>(o.json?50:TOTAL))break;
+      if(tried){await visible(o.signal);if(last?.code==='cut')await pause(1200,o.signal)}
+      tried++;tick(m,t0);const iv=setInterval(()=>tick(m,t0),1000);
+      try{return await one(m,prompt,o)}
+      catch(e){if(o.signal?.aborted||e.partial||['key','place','offline','blocked','bug'].includes(e.code))throw e;
+        if(e.code==='day')skip(m,reset(),'day');else if(e.code==='minute')skip(m,Date.now()+e.wait*1000,'minute');else if(e.code==='gone')skip(m,Date.now()+864e5,'busy');
+        if(e.code==='denied')refused++;last=e;if(e.code!=='cut')break}
+      finally{clearInterval(iv)}}}
   if(tried&&refused===tried)throw err('denied');
-  const o1=off(),all=chain.map(m=>o1[m]?.why);throw err(all.includes('minute')?'minute':all.includes('day')&&all.every(w=>w==='day'||w==='busy')?'day':last?.code==='bad'?'bad':'busy')}
+  if(['cut','slow','bad'].includes(last?.code))throw last;
+  const o1=off(),all=chain.map(m=>o1[m]?.why);throw err(all.includes('minute')?'minute':all.includes('day')&&all.every(w=>w==='day'||w==='busy')?'day':'busy')}
 let lock=null;
-const ask_=async(prompt,o={})=>{try{lock=await navigator.wakeLock?.request('screen')}catch{lock=null}try{return await run(BEST,prompt,o)}finally{lock?.release?.().catch(()=>{});lock=null}};
-ask_.json=async(prompt,o={})=>{const r=await run(FAST,prompt,{...o,onText:null,json:true});const m=r.text.match(/\{[\s\S]*\}/);if(!m)throw err('bad');return JSON.parse(m[0])};
+const ask_=async(prompt,o={})=>{step='совет';try{lock=await navigator.wakeLock?.request('screen')}catch{lock=null}try{return await run(BEST,prompt,o)}finally{lock?.release?.().catch(()=>{});lock=null}};
+/* отбор вопросов и мыслителей: если не вышел, совет всё равно можно созвать, проверка на опасность есть и там */
+ask_.json=async(prompt,o={})=>{log=[];step='отбор';try{const r=await run(FAST,prompt,{...o,onText:null,json:true});const m=r.text.match(/\{[\s\S]*\}/);if(!m)throw err('bad');return JSON.parse(m[0])}
+  catch(e){if(['cut','slow','busy','minute','bad','blocked'].includes(e?.code))e.soft=true;throw e}};
 async function check(k){const r=await fetch(URL_+'?pageSize=1000',{headers:{'x-goog-api-key':k}}).catch(()=>{throw err('offline')});const b=await r.json().catch(()=>null);
   if(!r.ok)throw explain(r.status,b);return(b?.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''))}
-ai={name:'Gemini',full:true,open:()=>key()?ask_:null,extra:()=>'',slow:'Связываюсь с Gemini',
+ai={name:'Gemini',full:true,open:()=>key()?ask_:null,extra:s=>log.length&&(s==='err'||s==='done'&&ask.err)?`<details class="note" open><summary>Подробности для разбора</summary>${log.slice(-6).map(x=>`<p>${E(x)}</p>`).join('')}<p>Версия ${VER}</p></details>`:'',slow:'Связываюсь с Gemini',
   noAccess:['Сначала подключи Gemini','Вставь ключ в поле выше. Это нужно сделать один раз, рассказ сохранён.'],
   credit:x=>`Ответы составил ${x.model?label(x.model):'Gemini'} по мыслям из книг. Сами мыслители этого не говорили.${/lite/.test(x.model||'')?' Отвечала упрощённая модель: бесплатные ответы лучших моделей в тот день закончились.':''}`,
   errors:{
@@ -616,7 +637,10 @@ ai={name:'Gemini',full:true,open:()=>key()?ask_:null,extra:()=>'',slow:'Связ
     day:['Бесплатные ответы на сегодня закончились',()=>`Google обновит лимит ${clock(reset())}. Рассказ сохранён, «Читать» работает как обычно.`],
     minute:['Слишком много вопросов подряд','Подожди минуту и нажми «Созвать совет» ещё раз. Рассказ сохранён.'],
     busy:['Gemini сейчас перегружен','Это на стороне Google. Попробуй через пару минут, рассказ сохранён.'],
-    offline:['Нет связи с Gemini','Проверь интернет и не сворачивай приложение, пока идёт ответ. Рассказ сохранён.'],
+    offline:['Телефон без интернета','Подключись к сети и попробуй снова. Рассказ сохранён.'],
+    cut:['Связь с Gemini обрывается','Интернет есть, но ответ не доходит, повтор тоже не помог. Рассказ сохранён. Пришли скриншот этого экрана.'],
+    slow:['Gemini слишком долго молчит','Попробовал и другие модели. Рассказ сохранён, повтори через пару минут или пришли скриншот этого экрана.'],
+    bug:['Ошибка в приложении','Дело не в интернете и не в ключе. Рассказ сохранён. Пришли скриншот этого экрана.'],
     blocked:['Gemini отказался отвечать','Сработали правила Google. Попробуй описать ситуацию другими словами. Если тебе или кому-то рядом сейчас опасно, звони 112.'],
     bad:['Gemini не понял запрос','Попробуй ещё раз. Если повторится, пришли скриншот этого экрана.']}};
 /* ключ: хранится только в этом браузере, уходит только в Google */
@@ -626,14 +650,14 @@ const FORM=`<label for="gkey">Ключ Gemini</label><div class="box"><input id=
 const PRIV='На бесплатном тарифе Google использует вопросы и ответы для своих продуктов, их могут читать сотрудники. Не пиши имён и того, по чему тебя можно узнать.';
 function drawKey(msg=''){const has=!!key();box.hidden=has;low.hidden=!has;
   box.innerHTML=has?'':`<div class="msg"><h2>Один раз подключи Gemini</h2>${/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?'<p><b>Сначала поставь иконку</b> на экран «Домой» и открой приложение с неё. У приложения своя память, ключ из Safari туда не попадёт.</p>':''}<p>Создай бесплатный ключ в <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>, скопируй и вставь сюда. Карту привязывать не нужно.</p>${FORM}<p class="note">Ключ останется только в этом телефоне.</p></div>`;
-  low.innerHTML=has?`<summary>Ключ Gemini и приватность</summary><div class="form" style="padding:0 0 18px;gap:10px"><p>${PRIV}</p><p>Ключ хранится только в этом телефоне.</p>${FORM.replace('Вставь ключ сюда','Вставь новый ключ')}<button class="sub" type="button" id="gkeydel">Удалить ключ с телефона</button></div>`:'';
+  low.innerHTML=has?`<summary>Ключ Gemini и приватность</summary><div class="form" style="padding:0 0 18px;gap:10px"><p>${PRIV}</p><p>Ключ хранится только в этом телефоне.</p>${FORM.replace('Вставь ключ сюда','Вставь новый ключ')}<button class="sub" type="button" id="gkeydel">Удалить ключ с телефона</button><p>Версия ${VER}</p></div>`:'';
   $('privnote').hidden=!has;if(msg&&$('gkeymsg'))$('gkeymsg').textContent=msg}
 const priv_=document.createElement('p');priv_.id='privnote';priv_.className='note';priv_.textContent='Отвечает Gemini. Не пиши имён: Google может читать бесплатные запросы.';$('michint').after(priv_);
 async function saveKey(){const k=$('gkey').value.replace(/\s+/g,''),say=t=>{if($('gkeymsg'))$('gkeymsg').textContent=t};if(!k)return say('Поле пустое. Вставь ключ целиком.');
   $('gkeysave').disabled=true;say('Проверяю…');
   try{const have=await check(k);store.set('gm.key',k);store.set('gm.have',have);store.set('gm.off',{});sampleP=null;low.open=false;drawKey();if(ask.stage==='err'){ask.stage='';ask.err=''}drawAsk();
     if(key()!==k)alertBox('Браузер не дал сохранить ключ. Проверь, что вкладка не в режиме «Частный доступ».')}
-  catch(e){$('gkeysave').disabled=false;say({key:'Ключ не подошёл. Проверь, что он скопирован целиком.',denied:'Google не принял этот ключ. Создай новый и вставь его.',place:'Google пишет, что в этой стране доступа нет. Если включён VPN, выключи его.',offline:'Нет связи. Проверь интернет.'}[e.code]||'Google сейчас не ответил. Попробуй ещё раз через минуту.')}}
+  catch(e){$('gkeysave').disabled=false;say({key:'Ключ не подошёл. Проверь, что он скопирован целиком.',denied:'Google не принял этот ключ. Создай новый и вставь его.',place:'Google пишет, что в этой стране доступа нет. Если включён VPN, выключи его.',offline:'Не удалось связаться с Google. Проверь интернет.'}[e.code]||'Google сейчас не ответил. Попробуй ещё раз через минуту.')}}
 const alertBox=t=>{ask.errt='Ключ не сохранился';ask.err=t;ask.stage='err';drawOut()};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b?.id==='gkeysave')saveKey();if(b?.id==='gkeydel'){store.set('gm.key','');store.set('gm.have',[]);sampleP=null;low.open=false;drawKey('Ключ удалён с телефона.');scrollTo(0,0)}});
 document.addEventListener('keydown',e=>{if(e.target.id==='gkey'&&e.key==='Enter')saveKey()});
