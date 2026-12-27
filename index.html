@@ -8,15 +8,17 @@ header{background:var(--red);color:#fff;padding:24px 18px}h1{font:400 34px/1.1 G
 main{max-width:680px;margin:0 auto;padding:18px;display:grid;gap:14px}
 textarea{width:100%;min-height:120px;font:inherit;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:inherit}
 a.b{display:grid;place-items:center;min-height:56px;border-radius:14px;background:var(--blue);color:var(--on);font-weight:600;text-decoration:none;text-align:center;padding:8px}
-a.b[aria-disabled=true]{opacity:.5;pointer-events:none}
+a.b.two{background:var(--panel);color:var(--blue);border:1px solid var(--blue)}button.b{min-height:56px;border:0;border-radius:14px;background:var(--blue);color:var(--on);font:600 17px -apple-system,system-ui,sans-serif;padding:8px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px;overflow-wrap:break-word}
 .who{display:flex;gap:12px;align-items:center}.who svg{width:44px;height:44px;padding:8px;border-radius:50%;background:#f3eeec;color:#7a1b19;fill:none;stroke:currentColor;stroke-width:1.600;stroke-linecap:round;stroke-linejoin:round;flex:none}
 small{color:var(--soft);font-size:14px}.spor{background:var(--red);color:#fff;border:0}
 </style></head><body>
-<header><h1>Проверка</h1><p>Страница сама спросит Claude и покажет ответ здесь.</p></header>
+<header><h1>Проверка 2</h1><p>Сначала короткая, потом полный вопрос. Ответ должен появиться здесь.</p></header>
 <main><div id="state" class="card" role="status" hidden></div>
+<button class="b" id="clip" hidden>Показать ответ</button>
+<a class="b" id="short" href="#">1. Короткая проверка</a>
 <textarea id="t" aria-label="Ситуация">Мне предложили повышение, но придётся руководить людьми, с которыми мы дружим. Деньги нужны, а отношения терять не хочется. Ответить надо до пятницы.</textarea>
-<a class="b" id="go" href="#" aria-disabled="true">Готовлюсь…</a><div id="out" style="display:grid;gap:14px"></div></main>
+<a class="b two" id="go" href="#">2. Полный вопрос</a><div id="out" style="display:grid;gap:14px"></div></main>
 <script type="application/json" id="d">{"lib": "seneca = Сенека. Пишет как в письме другу: тепло, остро, с неожиданными поворотами и бытовыми примерами, признаётся в собственных слабостях. Бережёт время, разбирает страх на части, советует упражняться в малом, готовиться к потерям, не откладывать жизнь.\nМысли:\n- Только время наше. «Нравственные письма к Луцилию», письмо 1, 1–3. Мы бережём деньги, которые можно вернуть, и раздаём время, которое вернуть нельзя. Самая большая потеря происходит, когда всю жизнь занят не тем.\n- Мы страдаем раньше времени. «Нравственные письма к Луцилию», письмо 13, 4–5. У страха три ошибки: он преувеличивает, торопится и придумывает. Полезно понять, какая из них сейчас твоя.\n- Кто везде, тот нигде. «Нравственные письма к Луцилию», письмо 2, 1–2. Беспокойная смена мест, книг и занятий похожа на богатую жизнь, но ничего не оставляет. Глубина требует задержаться.\n\nmachiavelli = Макиавелли. Говорит трезво и жёстко, примерами из истории. Смотрит на то, как люди поступают, а не как обещают. Делит мир на судьбу и доблесть (virtù), требует готовиться заранее, действовать вовремя, не вызывать ненависти. Не притворяется моралистом.\nМысли:\n- Как живут и как должны бы жить. «Государь», глава XV. Кто строит планы по тому, какими люди должны быть, проигрывает тем, кто видит, какие они есть.\n- Любовь или страх. «Государь», глава XVII. Макиавелли предпочёл бы и то и другое. Если выбирать, страх прочнее, но переходить в ненависть он не должен никогда.\n- Судьба как река. «Государь», глава XXV. Половиной дел, пожалуй, правит судьба, другая половина за нами. Реку в разлив не остановишь, но плотины строят до разлива.\n\nmontaigne = Монтень. Говорит непринуждённо, отвлекается, шутит над собой, рассказывает о своих привычках и теле. Сомневается: «что я знаю?». Не любит крайностей и героических поз, меняет мнение вслух, напоминает, что обычная жизнь уже дело.\nМысли:\n- Ум без дела плодит химеры. «Опыты», книга I, глава VIII «О праздности». Свобода от дел сама по себе не успокаивает. Незанятый ум сам придумывает себе беспокойство, и его полезно чем-то связать.\n- Пусть смерть застанет меня за работой. «Опыты», книга I, глава XIX «Что философствовать значит учиться умирать» (в новых изданиях глава XX). Кто привык к мысли о смерти, того труднее запугать. Но жить от этого надо не хуже, а спокойнее: сажать свою капусту.\n- Уметь принадлежать себе. «Опыты», книга I, глава XXXVIII «Об уединении» (в новых изданиях глава XXXIX). Люби семью, береги здоровье и имущество, но оставь внутри место, которое ни от чего этого не зависит.", "P": {"seneca": {"n": "Сенека", "g": "\u003cpath d=\"M7 4h10M7 20h10M8 4c0 5 8 6 8 8s-8 3-8 8M16 4c0 5-8 6-8 8s8 3 8 8\"/>"}, "machiavelli": {"n": "Макиавелли", "g": "\u003cpath d=\"M4 18h16M4 18V8l4 4 4-7 4 7 4-4v10\"/>"}, "montaigne": {"n": "Монтень", "g": "\u003cpath d=\"M7 21V9h10v12M6 9l6-6 6 6M10 21v-4h4v4M12 12v1.500\"/>"}}}</script>
 <script>
 {
@@ -48,24 +50,27 @@ ${D.lib}
 где они расходятся и чей совет при каком условии подходит, 110–160 слов
 @@end`;
 const home=()=>location.origin+location.pathname;
-function link(){const q=encodeURIComponent,p=prompt($('t').value.trim());
-  $('go').href=`shortcuts://x-callback-url/run-shortcut?name=${q(NAME)}&input=text&text=${q(p)}&x-success=${q(home()+'?s=ok')}&x-cancel=${q(home()+'?s=cancel')}&x-error=${q(home()+'?s=error')}`}
+const run=p=>`shortcuts://run-shortcut?name=${encodeURIComponent(NAME)}&input=text&text=${encodeURIComponent(p)}`;
+function link(){$('go').href=run(prompt($('t').value.trim()));$('short').href=run('Ответь только этими словами, без пояснений: связь есть @@end')}
 function draw(){const v=get(),s=$('state'),a=v.a||'';let h='',o='';
   if(v.s==='ok'&&a){const whole=a.includes('@@end'),sec=v.t0?Math.round((v.t1-v.t0)/1000):0;
-    h=`<h2>${whole?'Работает: ответ пришёл целиком':'Ответ пришёл, но не целиком'}</h2><p>${a.length} знаков${sec?', '+sec+' сек.':''}</p>`;
+    h=`<h2>${v.k==='short'?'Короткий ответ вернулся':whole?'Работает: ответ пришёл целиком':'Ответ пришёл, но не целиком'}</h2><p>${a.length} знаков${sec?', '+sec+' сек.':''}</p>`;
     const parts=a.split(/^\s*@@/m).slice(1).map(x=>{const m=x.match(/^([a-z]+)\s*/);return m&&[m[1],x.slice(m[0].length).trim()]}).filter(x=>x&&x[1]);
     const ps=t=>t.split(/\n+/).map(p=>`<p>${E(p)}</p>`).join('');
-    o=parts.map(([i,t])=>D.P[i]?`<article class="card"><div class="who"><svg viewBox="0 0 24 24">${D.P[i].g}</svg><div><h2>${E(D.P[i].n)}</h2><small>Реконструкция, не цитата</small></div></div>${ps(t)}</article>`:i==='spor'?`<article class="card spor"><h2>Где они спорят</h2>${ps(t)}</article>`:'').join('')||`<div class="card">${ps(a)}</div>`}
+    o=parts.map(([i,t])=>D.P[i]?`<article class="card"><div class="who"><svg viewBox="0 0 24 24">${D.P[i].g}</svg><div><h2>${E(D.P[i].n)}</h2><small>Реконструкция, не цитата</small></div></div>${ps(t)}</article>`:i==='spor'?`<article class="card spor"><h2>Где они спорят</h2>${ps(t)}</article>`:'').join('')||`<div class="card">${ps(a.replace('@@end',''))}</div>`}
   else if(v.s==='ok')h='<h2>Команда сработала, но ответ пустой</h2><p>Пришли скриншот этого экрана.</p>';
-  else if(v.s==='cancel')h='<h2>Команда остановлена</h2><p>Можно нажать кнопку ещё раз.</p>';
-  else if(v.s==='error')h=`<h2>Команда сообщила об ошибке</h2><p>${E(a||'Без пояснения')}</p><p>Пришли скриншот этого экрана.</p>`;
+  else if(v.s==='denied')h='<h2>Буфер обмена не открылся</h2><p>Нажми «Показать ответ» ещё раз и выбери «Вставить».</p>';
   s.innerHTML=h;s.hidden=!h;$('out').innerHTML=o}
-const u=new URLSearchParams(location.search);
-if(u.has('s')){set({...get(),s:u.get('s'),a:u.get('result')||u.get('errorMessage')||'',t1:Date.now()});history.replaceState(null,'',home())}
-draw();link();$('t').oninput=link;
-$('go').addEventListener('click',()=>set({t0:Date.now()}));
-addEventListener('storage',draw);addEventListener('pageshow',draw);document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()});
-const ready=()=>{$('go').removeAttribute('aria-disabled');$('go').textContent='Спросить Claude'};
-if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(ready).catch(ready);setTimeout(ready,6000)}else ready();
+/* Ответ приходит в адресе после #r=, эта часть на сервер не отправляется. Если текст обрезан посреди буквы, отбрасываем её остаток */
+function decode(x){for(let i=0;i<13;i++){try{return decodeURIComponent(i?x.slice(0,-i):x)}catch{}}return x}
+const save=(s,a)=>{set({...get(),s,a,t1:Date.now()});draw()};
+function take(){const h=location.hash;if(!h.startsWith('#r=')&&h!=='#clip')return;
+  history.replaceState(null,'',home());
+  if(h==='#clip')$('clip').hidden=false;else save('ok',decode(h.slice(3)))}
+$('clip').onclick=async()=>{try{const a=await navigator.clipboard.readText();$('clip').hidden=true;save('ok',a)}catch{save('denied','')}};
+draw();link();take();$('t').oninput=link;
+for(const k of['short','go'])$(k).addEventListener('click',()=>set({k,t0:Date.now()}));
+addEventListener('hashchange',take);addEventListener('storage',draw);addEventListener('pageshow',draw);document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script></body></html>
